@@ -7,6 +7,16 @@
 - [正式版下载页](https://yh-02.github.io/ruina-hd-re-android/release/)（仅显示正式版）
 - [Beta 测试版下载页](https://yh-02.github.io/ruina-hd-re-android/beta/)（仅显示 Beta）
 
+## 游戏截图
+
+| 标题界面 | 游戏设置 | 存档界面 |
+|---|---|---|
+| ![标题界面](screenshots/title.png) | ![游戏设置](screenshots/settings.png) | ![存档界面](screenshots/saves.png) |
+
+| 地图探索 | 冒险手记 | 地图细节 |
+|---|---|---|
+| ![地图探索](screenshots/map.png) | ![冒险手记](screenshots/diary.png) | ![地图细节](screenshots/map-detail.png) |
+
 ## 版本
 
 - 正式版：`com.ruina.hd.re`，`1.0`
