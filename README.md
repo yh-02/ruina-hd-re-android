@@ -2,12 +2,17 @@
 
 本仓库是《废都物语》Android WebView 封装工程。上游项目：[`zhhky/Ruina-HD-Remaster`](https://github.com/zhhky/Ruina-HD-Remaster)。
 
+## 下载
+
+- [正式版下载页](https://yh-02.github.io/ruina-hd-re-android/release/)（仅显示正式版）
+- [Beta 测试版下载页](https://yh-02.github.io/ruina-hd-re-android/beta/)（仅显示 Beta）
+
 ## 版本
 
 - 正式版：`com.ruina.hd.re`，`1.0`
 - Beta：`com.ruina.hd.re.beta`，`1.0-beta`
 - 更新清单：`version.json`（正式版）、`version-beta.json`（Beta）
-- 完整 APK 在 [GitHub Releases](https://github.com/yh-02/ruina-hd-re-android/releases)；APK 包含运行素材，源码仓库不包含素材目录。
+- 完整 APK 由各下载页链接到对应的 [GitHub Release](https://github.com/yh-02/ruina-hd-re-android/releases)；APK 包含运行素材，源码仓库不包含素材目录。
 
 ## 构建
 
