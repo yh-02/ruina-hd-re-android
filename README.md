@@ -9,23 +9,13 @@
 
 ## 游戏截图
 
-### 界面与操作
-
 | 截图 01 | 截图 02 | 截图 03 | 截图 04 |
 |---|---|---|---|
 | ![游戏截图 01](screenshots/screen-01.jpg) | ![游戏截图 02](screenshots/screen-02.jpg) | ![游戏截图 03](screenshots/screen-03.jpg) | ![游戏截图 04](screenshots/screen-04.jpg) |
-
-### 设置与菜单
-
 | 截图 05 | 截图 06 | 截图 07 | 截图 08 |
-|---|---|---|---|
 | ![游戏截图 05](screenshots/screen-05.jpg) | ![游戏截图 06](screenshots/screen-06.jpg) | ![游戏截图 07](screenshots/screen-07.jpg) | ![游戏截图 08](screenshots/screen-08.jpg) |
-
-### 冒险画面
-
-| 截图 09 | 截图 10 | 截图 11 |
-|---|---|---|
-| ![游戏截图 09](screenshots/screen-09.jpg) | ![游戏截图 10](screenshots/screen-10.jpg) | ![游戏截图 11](screenshots/screen-11.jpg) |
+| 截图 09 | 截图 10 | 截图 11 |  |
+| ![游戏截图 09](screenshots/screen-09.jpg) | ![游戏截图 10](screenshots/screen-10.jpg) | ![游戏截图 11](screenshots/screen-11.jpg) |  |
 
 ## 版本
 
