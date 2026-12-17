@@ -28,7 +28,7 @@
 ./gradlew assembleRelease assembleBeta
 ```
 
-没有签名材料时可编译，但需自行签名 APK。
+没有签名材料时可编译，但需自行完成 APK 发布构建。
 
 ## 许可证与素材
 
