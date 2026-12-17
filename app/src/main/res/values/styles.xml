@@ -1,0 +1,1 @@
+<resources><style name="AppTheme" parent="android:style/Theme.Material.NoActionBar"><item name="android:windowFullscreen">true</item><item name="android:colorAccent">#C8A46B</item><item name="android:windowBackground">@android:color/black</item></style></resources>

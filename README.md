@@ -1,0 +1,30 @@
+# 废都物语 Re（Android）
+
+本仓库是《废都物语》Android WebView 封装工程。上游项目：[`zhhky/Ruina-HD-Remaster`](https://github.com/zhhky/Ruina-HD-Remaster)。
+
+## 版本
+
+- 正式版：`com.ruina.hd.re`，`1.0`
+- Beta：`com.ruina.hd.re.beta`，`1.0-beta`
+- 更新清单：`version.json`（正式版）、`version-beta.json`（Beta）
+- 完整 APK 在 [GitHub Releases](https://github.com/yh-02/ruina-hd-re-android/releases)；APK 包含运行素材，源码仓库不包含素材目录。
+
+## 构建
+
+需要 JDK 21、Android SDK 28 和 Gradle 8.10.2。将授权的签名材料放在仓库外 `/workspace/signing/`：
+
+- `release.keystore`
+- `debug.keystore`
+- `keystore.properties`
+
+签名材料不会提交。设置好 Android SDK 后执行：
+
+```sh
+./gradlew assembleRelease assembleBeta
+```
+
+没有签名材料时可编译，但需自行签名 APK。
+
+## 许可证与素材
+
+代码按 GPL-3.0-or-later 发布，见 [LICENSE](LICENSE)。上游项目及原作、翻译、重绘素材的权利分别归其权利人所有。素材目录未提交到此源码仓库；完整 APK 的素材分发依照取得的授权进行。

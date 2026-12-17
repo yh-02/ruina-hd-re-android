@@ -1,0 +1,7 @@
+{
+  "versionCode": 214,
+  "versionName": "1.0",
+  "apkUrl": "https://github.com/yh-02/ruina-hd-re-android/releases/download/v1.0/ruina-hd-re-1.0.apk",
+  "apkSize": 333776553,
+  "changelog": "正式版 1.0：新增游戏日志查看、五击版本号开启隐藏开发者选项；使用 liberta02 release 签名。"
+}

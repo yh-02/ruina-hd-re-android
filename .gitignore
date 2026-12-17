@@ -1,0 +1,13 @@
+.gradle/
+**/build/
+local.properties
+*.keystore
+*.jks
+keystore.properties
+signing/
+.ai/
+app/src/main/assets/assets_hd/**
+!app/src/main/assets/assets_hd/README.md
+app/src/main/assets/assets_original/**
+app/src/main/assets/data/**
+!app/src/main/assets/data/README.md

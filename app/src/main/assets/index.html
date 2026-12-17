@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1440, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0e131d" />
+  <script>
+    (function () {
+      var editable = function (el) {
+        return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+      };
+      document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);
+      document.addEventListener('selectstart', function (e) { if (!editable(e.target)) e.preventDefault(); }, true);
+      document.addEventListener('dragstart', function (e) { e.preventDefault(); }, true);
+      document.addEventListener('copy', function (e) { if (!editable(e.target)) e.preventDefault(); }, true);
+    })();
+  </script>
+  <title>废都物语 · 高清重制版 — Ruina: Fairy Tale of the Forgotten Ruins</title>
+  <link rel="stylesheet" href="app/styles.css" />
+</head>
+<body data-theme="candlelit-codex">
+  <div id="app">
+    <!-- ==================== TITLE SCREEN ==================== -->
+    <section id="title-screen" class="screen active">
+      <div class="title-bg" style="background-image:url('assets_hd/title_bg.jpg')"></div>
+      <div class="title-vignette"></div>
+      <canvas id="title-particles"></canvas>
+
+      <div id="title-audio-pill" class="title-audio-pill hidden">
+        <span>♪ <strong id="title-bgm-label">静谧无声</strong></span>
+        <button id="btn-title-stop-bgm" class="chip-btn">■ 停止</button>
+      </div>
+
+      <div class="title-content">
+        <div class="title-badge">CLASSICAL WATERCOLOR HD REMASTER</div>
+        <h1 class="title-main">
+          <span class="title-en">R u i n a</span>
+          <span class="title-cn">废都物语</span>
+        </h1>
+        <div class="title-divider" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+        <p class="title-sub">Fairy Tale of the Forgotten Ruins · 古典绘本高清重制版</p>
+
+        <nav class="title-menu" id="title-menu">
+          <button class="parchment-btn" id="btn-new-game">
+            <span class="btn-icon" aria-hidden="true">✦</span>
+            <span>开始冒险</span>
+          </button>
+          <button class="parchment-btn" id="btn-continue-game">
+            <span class="btn-icon" aria-hidden="true">◈</span>
+            <span>继续冒险</span>
+          </button>
+          <button class="parchment-btn" id="btn-title-settings">
+            <span class="btn-icon" aria-hidden="true">⚙</span>
+            <span>游戏设置</span>
+          </button>
+          <button class="parchment-btn" id="btn-music-hall">
+            <span class="btn-icon" aria-hidden="true">♪</span>
+            <span>音乐鉴赏</span>
+          </button>
+          <button class="parchment-btn" id="btn-about">
+            <span class="btn-icon" aria-hidden="true">❖</span>
+            <span>操作指南</span>
+          </button>
+          <button class="parchment-btn" id="btn-about-info">
+            <span class="btn-icon" aria-hidden="true">✦</span>
+            <span>关于游戏</span>
+          </button>
+        </nav>
+
+        <footer class="title-footer">
+          <div class="title-credits">
+            <span>原作：枯草章吉</span>
+            <span>中文翻译：alkd</span>
+            <span>高清化：张郃还可以</span>
+            <span>Android封装：黎维塔</span>
+          </div>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ==================== MAIN GAME SCREEN ==================== -->
+    <section id="game-screen" class="screen">
+      <div class="game-shell">
+        <!-- LEFT / CENTER: 4:3 HD PARCHMENT ATLAS VIEWPORT -->
+        <div class="atlas-column">
+          <div class="atlas-stage-slot">
+            <div class="atlas-frame">
+            <div class="corner tl" aria-hidden="true"></div><div class="corner tr" aria-hidden="true"></div>
+            <div class="corner bl" aria-hidden="true"></div><div class="corner br" aria-hidden="true"></div>
+
+            <div class="viewport-stage" id="viewport-stage">
+              <!-- Layer 1: Map Panorama (HD Watercolor or Original Fallback) -->
+              <img id="map-panorama" class="stage-layer panorama-layer" alt="" />
+              <!-- Layer 2: Interactive Exploration Canvas (Grid pins, cursor, hover glow) -->
+              <canvas id="map-canvas" width="960" height="720" class="stage-layer"></canvas>
+              <!-- Layer 3: Picture CG Layer (RM2K ShowPicture 1..50) -->
+              <div id="picture-layer" class="stage-layer picture-layer"></div>
+              <!-- Layer 4: Screen Tone / Flash Overlay -->
+              <div id="screen-fx-layer" class="stage-layer fx-layer"></div>
+
+              <!-- Hover Tooltip for exploration pins -->
+              <div id="map-tooltip" class="map-tooltip hidden"></div>
+
+              <!-- Top-left floating Location Crest + HD Exploration EXP Gauge -->
+              <div class="location-crest" id="location-crest">
+                <span class="crest-ornament" aria-hidden="true">❖</span>
+                <span id="location-name">序章</span>
+                <span id="exp-gauge-pill" class="exp-gauge-pill hidden" title="本次迷宫探索经验积累">
+                  <small>探索</small>
+                  <span id="exp-gauge-dots" class="exp-gauge-dots"></span>
+                </span>
+              </div>
+
+              <!-- Bottom-right HD Indoor Hub Dock (replaces raw pixelated RM2K ChipSet #6 buttons & 編成可能 badge) -->
+              <div id="indoor-hud" class="indoor-hud hidden" aria-label="室内快捷指令">
+                <div id="indoor-party-badge" class="indoor-party-badge hidden" title="当前可与馆内同伴交谈以编组队伍">
+                  <span class="indoor-badge-gem" aria-hidden="true">✦</span>
+                  <span class="indoor-badge-text">编成可能</span>
+                </div>
+                <div id="indoor-action-dock" class="indoor-action-dock hidden" role="toolbar" aria-label="室内功能"></div>
+              </div>
+
+              <!-- HD Antique Parchment Crafting Workshop Overlay (Cooking / Alchemy / Weapon & Armor Forging) -->
+              <div id="craft-overlay" class="craft-overlay hidden"></div>
+
+              <!-- Illuminated Storybook Dialogue & Choice Overlay -->
+              <div id="dialogue-overlay" class="dialogue-overlay hidden">
+                <div class="dialogue-card">
+                  <div class="dialogue-portrait-wrap hidden" id="dialogue-portrait-wrap">
+                    <div class="portrait-medallion">
+                      <canvas id="dialogue-portrait-canvas" width="224" height="224"></canvas>
+                    </div>
+                  </div>
+                  <div class="dialogue-body">
+                    <div id="dialogue-text" class="dialogue-text"></div>
+                    <div id="dialogue-choices" class="dialogue-choices hidden"></div>
+                    <div id="dialogue-advance" class="dialogue-advance">继续 ▾</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Authentic HD Parchment Game Over Overlay (reproduces original GameOver/僎乕儉僆乕僶乕0) -->
+              <div id="gameover-overlay" class="gameover-overlay hidden" role="dialog" aria-label="GAME OVER">
+                <img id="gameover-art" class="gameover-art" src="assets_hd/cg_gameover_hd.jpg" alt="GAME OVER" />
+                <div class="gameover-vignette" aria-hidden="true"></div>
+                <div class="gameover-caption-box">
+                  <div class="gameover-caption-text">你倒下了……<br />但这不过是一夜之梦，只是众多可能性之一。<br /><br />再次站起来，继续探索吧。</div>
+                  <div class="gameover-advance">点击画面或按「确认」返回标题 ▾</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <!-- Bottom hint bar -->
+          <div class="controls-bar">
+            <span><kbd>方向键/摇杆</kbd> 移动/选择（边缘可跨入指令与手记）</span>
+            <span aria-hidden="true">◈</span>
+            <span><kbd>确认</kbd> 调查/确定</span>
+            <span aria-hidden="true">◈</span>
+            <span><kbd>返回</kbd> 取消/返回上级</span>
+            <span aria-hidden="true">◈</span>
+            <span><kbd>子菜单</kbd> 探索子菜单</span>
+          </div>
+        </div>
+
+        <!-- RIGHT: ANTIQUE LEATHER & VELLUM ADVENTURER'S CODEX -->
+        <aside class="folio-sidebar">
+          <div class="folio-page">
+            <div class="folio-header">
+              <div class="folio-title-wrap">
+                <span class="folio-emblem" aria-hidden="true">✦</span>
+                <div class="folio-title">冒险手记</div>
+              </div>
+              <div class="folio-currencies">
+                <div class="folio-gold" title="当前持有金币 (G)">
+                  <span class="gold-coin">◈</span>
+                  <span id="hud-gold">0</span> <small>G</small>
+                </div>
+                <div class="folio-sp" title="当前持有称号修行点数 (SP)">
+                  <span class="sp-star">✦</span>
+                  <span id="hud-sp">0</span> <small>SP</small>
+                </div>
+              </div>
+            </div>
+
+            <!-- Vintage Brass & Ink Music Box Strip -->
+            <div class="music-widget">
+              <div class="music-widget-top">
+                <span class="music-note">♪</span>
+                <span id="hud-bgm-name" class="music-track-name">静谧的遗迹</span>
+                <button id="btn-mute" class="icon-mini-btn" title="静音/开启声音">♪</button>
+              </div>
+              <div class="music-widget-controls">
+                <input id="bgm-volume" type="range" min="0" max="100" value="72" title="BGM 音量" />
+                <button id="btn-open-music-ingame" class="chip-btn">乐谱集</button>
+              </div>
+            </div>
+
+            <!-- Party Roster -->
+            <div class="folio-section-label"><span>同行旅伴</span></div>
+            <div id="party-roster" class="party-roster">
+              <div class="empty-party-hint">尚未组建队伍…</div>
+            </div>
+
+            <!-- Engraved Codex Commands -->
+            <div class="folio-section-label"><span>手记指令</span></div>
+            <div class="folio-actions">
+              <button class="folio-btn" id="btn-menu"><i>❖</i> 队伍与行囊</button>
+              <button class="folio-btn" id="btn-submenu"><i>✦</i> 交谈 / 子菜单</button>
+              <button class="folio-btn" id="btn-save"><i>✎</i> 誊录手记</button>
+              <button class="folio-btn" id="btn-load"><i>◈</i> 翻阅旧卷</button>
+              <button class="folio-btn folio-btn-wide" id="btn-return-title">返回标题扉页</button>
+            </div>
+
+            <!-- Handwritten Travel Diary Log -->
+            <div class="folio-section-label diary-label"><span>见闻摘录</span></div>
+            <div id="diary-log" class="diary-log"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== HD TURN-BASED BATTLE OVERLAY ==================== -->
+    <div id="battle-overlay" class="modal-overlay hidden">
+      <div class="battle-stage">
+        <div class="battle-bg" id="battle-bg" style="background-image:url('assets_hd/backdrop_cave.jpg')"></div>
+        <div class="battle-vignette"></div>
+
+        <div class="battle-header">
+          <span class="battle-banner-title" id="battle-title">遭遇魔物</span>
+          <div class="battle-header-right">
+            <button class="battle-speed-btn" id="btn-battle-speed" title="切换战斗演算节奏">› 节奏：标准</button>
+            <span class="battle-turn-badge" id="battle-turn">第 1 回合</span>
+          </div>
+        </div>
+
+        <div class="battle-enemies" id="battle-enemies"></div>
+
+        <div class="battle-log-strip" id="battle-log">
+          <div class="battle-log-prev" id="battle-log-prev"></div>
+          <div class="battle-log-curr" id="battle-log-curr">战斗开始了！</div>
+        </div>
+
+        <div class="battle-bottom">
+          <div class="battle-party" id="battle-party"></div>
+          <div class="battle-command-panel" id="battle-commands">
+            <div class="battle-actor-prompt" id="battle-actor-prompt">请选择行动</div>
+            <div class="battle-cmd-grid" id="battle-cmd-grid"></div>
+            <div class="battle-target-bar hidden" id="battle-target-bar"></div>
+            <div class="battle-sublist hidden" id="battle-sublist"></div>
+            <div class="kb-hint-row" id="battle-kb-hint">方向键/摇杆 移动 · 点敌人换目标 · 确认 确定 · 返回 取消</div>
+          </div>
+        </div>
+
+        <!-- Wide Parchment Sub-Drawer for Skills / Items / Ally Targets (Toggleable via USE_WIDE_SUBDRAWER in battle.js) -->
+        <div class="battle-subdrawer hidden" id="battle-subdrawer">
+          <div class="battle-subdrawer-head">
+            <div class="battle-subdrawer-head-left">
+              <canvas class="battle-subdrawer-face" id="battle-subdrawer-face" width="96" height="96"></canvas>
+              <div class="battle-subdrawer-title-wrap">
+                <div class="battle-subdrawer-title" id="battle-subdrawer-title">特技与魔法</div>
+                <div class="battle-subdrawer-meta" id="battle-subdrawer-meta"></div>
+              </div>
+            </div>
+            <button class="battle-subdrawer-back" id="btn-subdrawer-back" type="button">✕ 返回</button>
+          </div>
+          <div class="battle-subdrawer-grid" id="battle-subdrawer-grid"></div>
+          <div class="battle-subdrawer-desc" id="battle-subdrawer-desc">请选择条目</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== GENERAL MODALS ==================== -->
+    <!-- Hero Name Input -->
+    <div id="name-modal" class="modal-overlay hidden">
+      <div class="parchment-modal small-modal">
+        <h2 class="modal-title">在冒险者名册上落款</h2>
+        <p class="modal-desc">请为主人公写下名字（保留默认原名或输入新名）：</p>
+        <input type="text" id="hero-name-input" class="parchment-input" maxlength="12" />
+        <div class="modal-actions">
+          <button class="parchment-btn primary" id="btn-name-confirm">落款确认</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Number Input Modal (RM2K 10150) -->
+    <div id="number-modal" class="modal-overlay hidden">
+      <div class="parchment-modal small-modal">
+        <h2 class="modal-title" id="number-modal-title">铭文数字机关</h2>
+        <p class="modal-desc" id="number-modal-desc">请输入数字：</p>
+        <input type="text" id="number-input-field" class="parchment-input number-input-field" inputmode="numeric" autocomplete="off" />
+        <div class="kb-hint-row">输入数字 · 退格删除 · 确认 确定 · 返回 取消</div>
+        <div class="modal-actions">
+          <button class="parchment-btn" id="btn-number-cancel" type="button">取消</button>
+          <button class="parchment-btn primary" id="btn-number-confirm" type="button">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Party / Inventory / Equip / Skills Menu -->
+    <div id="menu-modal" class="modal-overlay hidden">
+      <div class="parchment-modal large-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title">冒险者手记与行囊</h2>
+          <button class="close-x" id="btn-close-menu">✕</button>
+        </div>
+        <div class="modal-tabs" id="menu-tabs">
+          <button class="tab-btn active" data-tab="status">队伍状态</button>
+          <button class="tab-btn" data-tab="items">行囊道具</button>
+          <button class="tab-btn" data-tab="equip">装备更换</button>
+          <button class="tab-btn" data-tab="skills">特技与魔法</button>
+        </div>
+        <div id="menu-tab-body" class="modal-scroll-body"></div>
+        <div class="kb-hint-row">方向键/摇杆 移动选择（顶行按 ↑ 到分页栏） · 确认 确定 · 返回 关闭</div>
+      </div>
+    </div>
+
+    <!-- Shop Modal -->
+    <div id="shop-modal" class="modal-overlay hidden">
+      <div class="parchment-modal large-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title">霍尔姆商行 · 交易账簿</h2>
+          <div class="shop-gold-pill">持有：<strong id="shop-gold">0</strong> G</div>
+          <button class="close-x" id="btn-close-shop">✕</button>
+        </div>
+        <div class="modal-tabs" id="shop-tabs">
+          <button class="tab-btn active" data-tab="buy">购入物资</button>
+          <button class="tab-btn" data-tab="sell">出售物品</button>
+        </div>
+        <div id="shop-body" class="modal-scroll-body"></div>
+        <div class="kb-hint-row">方向键/摇杆 移动选择 · 确认 确定 · 返回 退出</div>
+      </div>
+    </div>
+
+    <!-- Save / Load Modal -->
+    <div id="save-modal" class="modal-overlay hidden">
+      <div class="parchment-modal medium-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title" id="save-modal-title">保存冒险手记</h2>
+          <div class="save-head-actions">
+            <button class="save-del-btn hidden" id="btn-save-delete" type="button">删除存档</button>
+            <button class="close-x" id="btn-close-save">✕</button>
+          </div>
+        </div>
+        <div id="save-slots" class="save-slots modal-scroll-body"></div>
+        <div class="kb-hint-row">方向键/摇杆 选择手记槽位 · 确认 确定 · 返回 关闭</div>
+      </div>
+    </div>
+
+    <!-- Backup Center（导出/导入存档，从存档弹窗独立出来） -->
+    <div id="backup-modal" class="modal-overlay hidden">
+      <div class="parchment-modal backup-modal-panel">
+        <div class="modal-head-row">
+          <h2 class="modal-title">◈ 存档备份</h2>
+          <button class="close-x" id="btn-close-backup">✕</button>
+        </div>
+        <p class="modal-desc">导出全部手记为文件，或从备份文件导入。导入前会自动备份当前存档。</p>
+        <div class="modal-actions" style="flex-direction: column; gap: 16px; margin-top: 8px;">
+          <button class="parchment-btn primary chip-btn" id="btn-backup-export" type="button">导出存档到文件</button>
+          <button class="parchment-btn chip-btn" id="btn-backup-import" type="button">从文件导入存档</button>
+        </div>
+        <div class="kb-hint-row">方向键 选择 · 确认 确定 · 返回 关闭</div>
+      </div>
+    </div>
+
+    <!-- Game Settings: two-level menu (main categories -> sub pages) -->
+    <div id="game-settings-modal" class="modal-overlay hidden">
+      <div class="parchment-modal settings-modal-panel">
+        <div class="modal-head-row">
+          <h2 class="modal-title" id="gs-title">⚙ 游戏设置</h2>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button class="chip-btn hidden" id="gs-back" type="button">‹ 返回</button>
+            <button class="close-x" id="btn-close-game-settings">✕</button>
+          </div>
+        </div>
+        <p class="modal-desc" id="gs-desc">在此集中管理游戏设置。选择分类进入详细选项。</p>
+
+        <div id="gs-main" class="settings-list modal-scroll-body">
+          <div class="settings-entry" data-entry="display"><span class="settings-label">画面 / 显示</span><span class="settings-arrow">›</span></div>
+          <div class="settings-entry" data-entry="audio"><span class="settings-label">音频</span><span class="settings-arrow">›</span></div>
+          <div class="settings-entry" data-entry="control"><span class="settings-label">操作与布局</span><span class="settings-arrow">›</span></div>
+          <div class="settings-entry settings-reset-all" id="gs-reset-all-entry" data-entry="resetAll"><span class="settings-label">恢复为初始设置</span><span class="settings-arrow">⟲</span></div>
+        </div>
+
+        <div id="gs-sub" class="settings-list modal-scroll-body hidden">
+          <div class="gs-subpage hidden" data-sub="display">
+            <div class="gs-text-preview" id="gs-text-preview">
+              <div class="gs-text-preview-label">文字效果预览</div>
+              <div class="gs-text-preview-line"><span class="gs-preview-text dialogue-text" id="gs-text-preview-text"></span><span class="gs-text-preview-caret" aria-hidden="true"></span></div>
+              <div class="gs-text-preview-meta" id="gs-text-preview-meta"></div>
+            </div>
+            <div class="settings-subrow" data-type="option" data-key="textScale"><span class="settings-sublabel">文字大小</span><span class="settings-subval">&lt;100%&gt;</span></div>
+            <div class="settings-subrow" data-type="option" data-key="textSpeed"><span class="settings-sublabel">文字显示速度</span><span class="settings-subval">&lt;正常&gt;</span></div>
+            <div class="settings-subrow" data-type="option" data-key="gameSpeed"><span class="settings-sublabel">游戏倍速</span><span class="settings-subval">&lt;1.0x&gt;</span></div>
+            <div class="settings-subrow" data-type="option" data-key="battleSpeed"><span class="settings-sublabel">战斗倍速</span><span class="settings-subval">&lt;1.0x&gt;</span></div>
+            <div class="settings-subrow" data-type="toggle" data-key="showFps"><span class="settings-sublabel">帧率显示</span><span class="settings-subval">开启</span></div>
+          </div>
+          <div class="gs-subpage hidden" data-sub="audio">
+            <div class="settings-subrow" data-type="音量" data-key="volMaster"><span class="settings-sublabel">主音量</span><span class="settings-subval">&lt;72&gt;</span></div>
+            <div class="settings-subrow" data-type="音量" data-key="volBgm"><span class="settings-sublabel">音乐音量</span><span class="settings-subval">&lt;100&gt;</span></div>
+            <div class="settings-subrow" data-type="音量" data-key="volSe"><span class="settings-sublabel">音效音量</span><span class="settings-subval">&lt;100&gt;</span></div>
+            <div class="settings-subrow" data-type="toggle" data-key="vibrateKeys"><span class="settings-sublabel">震动</span><span class="settings-subval">开启</span></div>
+            <div class="settings-subrow" data-type="toggle" data-key="volMute"><span class="settings-sublabel">静音</span><span class="settings-subval">关闭</span></div>
+            <div class="settings-subrow" data-type="toggle" data-key="volBgMute"><span class="settings-sublabel">切后台自动静音</span><span class="settings-subval">关闭</span></div>
+          </div>
+          <div class="gs-subpage hidden" data-sub="control">
+            <div class="settings-subrow" data-type="action" data-key="padMode"><span class="settings-sublabel">按键模式</span><span class="settings-subval">&lt;方向键&gt;</span></div>
+            <div class="settings-subrow" data-type="action" data-key="editLayout"><span class="settings-sublabel">编辑按键布局</span><span class="settings-subval">进入</span></div>
+            <div class="settings-subrow" data-type="toggle" data-key="showControls"><span class="settings-sublabel">显示虚拟按键</span><span class="settings-subval">开启</span></div>
+            <div class="settings-subrow" data-type="number" data-key="keyOpacity"><span class="settings-sublabel">按键不透明度</span><span class="settings-subval">&lt;50&gt;</span></div>
+            <div class="settings-subrow" data-type="number" data-key="keyScale"><span class="settings-sublabel">按键大小比例</span><span class="settings-subval">&lt;100&gt;</span></div>
+            <div class="settings-subrow" data-type="toggle" data-key="fastMode"><span class="settings-sublabel">长按连发加速</span><span class="settings-subval">关闭</span></div>
+            <div class="settings-subrow settings-reset-row" data-type="action" data-key="resetLayout"><span class="settings-sublabel">恢复默认布局</span><span class="settings-subval">恢复</span></div>
+          </div>
+        </div>
+
+        <div class="kb-hint-row">方向键 选择 · 确认 确定 · 返回 返回/关闭</div>
+      </div>
+    </div>
+
+    <!-- 恢复默认按键布局确认 -->
+    <div id="gs-reset-confirm" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="恢复默认按键布局">
+      <div class="parchment-modal small-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title">恢复默认按键布局？</h2>
+          <button class="close-x" id="btn-gs-reset-close" type="button">✕</button>
+        </div>
+        <p class="modal-desc">按键与摇杆的位置将恢复为默认排列，其他设置不受影响。</p>
+        <div class="modal-actions">
+          <button class="parchment-btn" id="btn-gs-reset-cancel" type="button">取消</button>
+          <button class="parchment-btn primary" id="btn-gs-reset-confirm" type="button">确认恢复</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="gs-reset-all-confirm" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="恢复为初始设置">
+      <div class="parchment-modal small-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title">恢复为初始设置？</h2>
+          <button class="close-x" id="btn-gs-reset-all-close" type="button">✕</button>
+        </div>
+        <p class="modal-desc">画面、音频与操作布局都会恢复初始状态，存档不受影响。</p>
+        <div class="modal-actions">
+          <button class="parchment-btn" id="btn-gs-reset-all-cancel" type="button">取消</button>
+          <button class="parchment-btn primary" id="btn-gs-reset-all-confirm" type="button">确认恢复</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Save Import Confirmation -->
+    <div id="save-import-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="parchment-modal small-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title">导入存档</h2>
+          <button class="close-x" id="btn-import-cancel">✕</button>
+        </div>
+        <p class="modal-desc" id="save-import-desc">检测到存档文件。</p>
+        <div class="modal-actions">
+          <button class="parchment-btn" id="btn-import-cancel-bottom" type="button">取消</button>
+          <button class="parchment-btn primary" id="btn-import-confirm" type="button">覆盖导入</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Music Hall Modal -->
+    <div id="music-modal" class="modal-overlay hidden">
+      <div class="parchment-modal large-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title">♪ 音乐鉴赏</h2>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="music-modal-now" class="modal-desc" style="font-weight:700;">当前：静谧无声</span>
+            <button class="chip-btn" id="btn-music-stop">■ 停止播放</button>
+            <button class="close-x" id="btn-close-music">✕</button>
+          </div>
+        </div>
+        <p class="modal-desc">完整保留《废都物语》原版 MIDI 旋律与声部，以竖琴、长笛、古典吉他、弦乐、双簧管与圆号等真实乐器重新编配演奏（在标题界面关闭赏析厅将自动停止试听）。</p>
+        <div id="music-list" class="music-list modal-scroll-body"></div>
+      </div>
+    </div>
+
+    <!-- About / Guide Modal -->
+    <div id="about-modal" class="modal-overlay hidden">
+      <div class="parchment-modal medium-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title">❖ 操作指南</h2>
+          <button class="close-x" id="btn-close-about">✕</button>
+        </div>
+        <div class="about-body modal-scroll-body">
+          <h3>地图探索与对话</h3>
+          <ul>
+            <li><strong>触屏操作</strong>：直接点击地图上的探索圆点或图标即可移动并调查，点击可查看地点与人物名称；点击对话框推进剧情或选择选项。</li>
+            <li><strong>移动指针</strong>：<code>方向键 / 摇杆</code></li>
+            <li><strong>调查 / 确认 / 推进对话</strong>：<code>确认</code> 键或点击对话区域</li>
+            <li><strong>返回 / 取消 / 战斗指令</strong>：<code>返回</code> 键</li>
+            <li><strong>探索子菜单</strong>：<code>子菜单</code> 键（与同伴交谈、露营、返回城镇等）</li>
+          </ul>
+          <h3>菜单与冒险手记</h3>
+          <ul>
+            <li><strong>队伍菜单与分页</strong>：点右侧手记栏的「队伍与行囊」或在菜单弹窗里点页签；也可用 <code>方向键 / 摇杆</code> 把光标移到顶行再按 ↑ 到分页栏，左右切换状态、道具、装备与技能分页。</li>
+            <li><strong>切换手记与室内按钮</strong>：将光标移到地图最右/最底边缘继续按方向键，即可移入右下角室内快捷指令（休息 / 解散 / 说明 / 设定）或右侧「冒险手记」栏（誊录手记 / 翻阅旧卷 / 乐谱集 / 返回标题）；按<code>返回</code>或向左/向上即可返回地图。</li>
+            <li><strong>存档与读档</strong>：可通过右侧「冒险手记」栏的<strong>誊录手记</strong>与<strong>翻阅旧卷</strong>随时保存或读取进度。</li>
+          </ul>
+          <h3>战斗操作</h3>
+          <ul>
+            <li><strong>指令与目标</strong>：支持点击与虚拟键操作，<code>方向键 / 摇杆</code> 移动选择，左右切换目标，<code>确认</code> 确定，<code>返回</code> 返回上级。</li>
+            <li><strong>战斗节奏</strong>：战斗界面右上角可随时切换演算节奏。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- About / 关于 -->
+    <div id="about-info-modal" class="modal-overlay hidden">
+      <div class="parchment-modal small-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title">✦ 关于</h2>
+          <button class="close-x" id="btn-close-about-info">✕</button>
+        </div>
+        <div class="about-body modal-scroll-body">
+          <p class="modal-desc">废都物语 HD 重制版 · Android WebView 封装版</p>
+          <p class="modal-desc">版本：<span id="about-version" class="about-version-tap">v1.0</span><span id="about-channel" class="about-channel"></span><span class="about-wrapper-credit"> · Android封装：黎维塔</span></p>
+          <p class="modal-desc">项目地址：<a href="#" id="btn-open-repo" class="repo-link">https://github.com/yh-02/ruina-hd-re-android</a></p>
+          <div class="modal-actions">
+            <button class="parchment-btn" id="btn-check-update">检查更新</button>
+            <button class="parchment-btn" id="btn-open-logs">游戏日志</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Log Viewer -->
+    <div id="log-modal" class="modal-overlay hidden">
+      <div class="parchment-modal medium-modal log-modal-panel">
+        <div class="modal-head-row">
+          <h2 class="modal-title">✦ 游戏日志</h2>
+          <button class="close-x" id="btn-close-log">✕</button>
+        </div>
+        <div id="log-body" class="log-body modal-scroll-body"></div>
+        <div class="modal-actions">
+          <button class="parchment-btn" id="btn-log-refresh">刷新</button>
+          <button class="parchment-btn" id="btn-log-copy">复制</button>
+          <button class="parchment-btn" id="btn-log-export">导出</button>
+          <button class="parchment-btn exit-confirm-yes" id="btn-log-clear">清空</button>
+        </div>
+        <div class="kb-hint-row">返回 关闭 · 方向键 滚动</div>
+      </div>
+    </div>
+
+    <!-- Developer Options (hidden, opened by tapping version 5 times) -->
+    <div id="dev-modal" class="modal-overlay hidden">
+      <div class="parchment-modal small-modal">
+        <div class="modal-head-row">
+          <h2 class="modal-title">⚙ 开发者选项</h2>
+          <button class="close-x" id="btn-close-dev">✕</button>
+        </div>
+        <p class="modal-desc">这些选项仅供调试使用，普通游玩无需修改。</p>
+        <div class="modal-actions" style="flex-direction: column; gap: 10px;">
+          <button class="parchment-btn" id="btn-toggle-wvdebug">WebView 调试：关</button>
+        </div>
+        <div class="kb-hint-row">返回 关闭</div>
+      </div>
+    </div>
+
+    <!-- Exit Confirmation -->
+    <div id="exit-confirm-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="确认退出游戏">
+      <div class="parchment-modal small-modal exit-confirm-modal">
+        <h2 class="modal-title">离开废都物语？</h2>
+        <p class="modal-desc">确定要退出《废都物语》吗？</p>
+        <div class="modal-actions">
+          <button class="parchment-btn" id="btn-exit-cancel">继续冒险</button>
+          <button class="parchment-btn primary exit-confirm-yes" id="btn-exit-confirm">确认退出</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete Save Slot Confirmation -->
+    <div id="save-delete-confirm" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="确认删除手记">
+      <div class="parchment-modal small-modal exit-confirm-modal">
+        <h2 class="modal-title">删除这段手记？</h2>
+        <p class="modal-desc" id="save-delete-desc">手记将被永久删除，无法找回。</p>
+        <div class="modal-actions">
+          <button class="parchment-btn" id="btn-save-delete-cancel">取消</button>
+          <button class="parchment-btn primary exit-confirm-yes" id="btn-save-delete-confirm">确认删除</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Return to Title Confirmation -->
+    <div id="return-title-confirm-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="确认返回标题扉页">
+      <div class="parchment-modal small-modal exit-confirm-modal return-title-modal">
+        <h2 class="modal-title">返回标题扉页？</h2>
+        <p class="modal-desc">未保存的进度将会丢失。</p>
+        <p class="modal-desc return-title-note">当前进度若未存档，返回后无法找回。</p>
+        <div class="modal-actions">
+          <button class="parchment-btn" id="btn-return-cancel">继续冒险</button>
+          <button class="parchment-btn primary exit-confirm-yes" id="btn-return-confirm">确认返回</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast notification -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="app/audio.js"></script>
+  <script src="app/ruina_cfg.js"></script>
+  <script src="app/battle.js"></script>
+  <script src="app/interpreter.js"></script>
+  <script src="app/main.js"></script>
+</body>
+</html>

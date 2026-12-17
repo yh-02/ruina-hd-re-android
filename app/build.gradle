@@ -1,0 +1,64 @@
+plugins { id 'com.android.application' }
+
+def signingDir = System.getenv('RUINA_SIGNING_DIR') ?: '/workspace/signing'
+def ksPropsFile = new File(signingDir, 'keystore.properties')
+def ksProps = new Properties()
+def hasSigning = ksPropsFile.isFile()
+if (hasSigning) {
+    ksPropsFile.withInputStream { ksProps.load(it) }
+}
+
+android {
+    namespace 'com.ruina.hd.re'
+    compileSdk 28
+    defaultConfig {
+        applicationId 'com.ruina.hd.re'
+        minSdk 23
+        targetSdk 28
+        versionCode 214
+        versionName '1.0'
+    }
+    signingConfigs {
+        if (hasSigning) {
+            release {
+                storeFile new File(signingDir, 'release.keystore')
+                storePassword ksProps['storePassword']
+                keyAlias ksProps['keyAlias']
+                keyPassword ksProps['keyPassword']
+            }
+            debug {
+                storeFile new File(signingDir, 'debug.keystore')
+                storePassword ksProps['debugStorePassword']
+                keyAlias ksProps['keyAlias']
+                keyPassword ksProps['debugKeyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            manifestPlaceholders = [appLabel: '废都物语 Re']
+            buildConfigField "String", "UPDATE_CHANNEL", '"release"'
+            if (hasSigning) signingConfig signingConfigs.release
+        }
+        beta {
+            initWith release
+            applicationIdSuffix '.beta'
+            versionNameSuffix '-beta'
+            debuggable false
+            manifestPlaceholders = [appLabel: '废都物语 Re Beta']
+            buildConfigField "String", "UPDATE_CHANNEL", '"beta"'
+            if (hasSigning) signingConfig signingConfigs.debug
+        }
+        debug {
+            applicationIdSuffix '.dev'
+            versionNameSuffix '-dev'
+            debuggable true
+            manifestPlaceholders = [appLabel: '废都物语 Re Dev']
+            buildConfigField "String", "UPDATE_CHANNEL", '"beta"'
+            if (hasSigning) signingConfig signingConfigs.debug
+        }
+    }
+    buildFeatures { buildConfig true }
+    packaging { resources { excludes += ['META-INF/LICENSE*', 'META-INF/NOTICE*'] } }
+}
