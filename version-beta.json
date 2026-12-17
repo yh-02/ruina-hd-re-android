@@ -1,7 +1,7 @@
 {
-  "versionCode": 214,
-  "versionName": "1.0-beta",
-  "apkUrl": "https://github.com/yh-02/ruina-hd-re-android/releases/download/v1.0-beta/ruina-hd-re-1.0-beta.apk",
-  "apkSize": 333775796,
-  "changelog": "Beta 1.0-beta：公开测试通道，含游戏日志查看和隐藏开发者选项。"
+  "versionCode": 215,
+  "versionName": "1.0.1-beta-test",
+  "apkUrl": "https://github.com/yh-02/ruina-hd-re-android/releases/download/v1.0.1-beta-test/ruina-hd-re-beta-1.0.1-test.apk",
+  "apkSize": 333776547,
+  "changelog": "Beta 更新流程临时测试版：验证检查更新、下载及安装。"
 }
