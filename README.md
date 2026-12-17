@@ -9,13 +9,13 @@
 
 ## 游戏截图
 
-| 标题界面 | 游戏设置 | 存档界面 |
-|---|---|---|
-| ![标题界面](screenshots/title.png) | ![游戏设置](screenshots/settings.png) | ![存档界面](screenshots/saves.png) |
+| 菜单与操作栏 | 游戏设置 |
+|---|---|
+| ![菜单与操作栏](screenshots/menu-controls.jpg) | ![游戏设置](screenshots/settings-reset.jpg) |
 
-| 地图探索 | 冒险手记 | 地图细节 |
+| 存档备份 | 存档删除 | 地图与队伍 |
 |---|---|---|
-| ![地图探索](screenshots/map.png) | ![冒险手记](screenshots/diary.png) | ![地图细节](screenshots/map-detail.png) |
+| ![存档备份](screenshots/save-backup.jpg) | ![存档删除](screenshots/save-delete.jpg) | ![地图与队伍](screenshots/map-party-diary.jpg) |
 
 ## 版本
 
