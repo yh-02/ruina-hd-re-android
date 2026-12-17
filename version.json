@@ -1,7 +1,7 @@
 {
-  "versionCode": 214,
-  "versionName": "1.0",
-  "apkUrl": "https://github.com/yh-02/ruina-hd-re-android/releases/download/v1.0/ruina-hd-re-1.0.apk",
-  "apkSize": 333776553,
-  "changelog": "正式版 1.0：新增游戏日志查看、五击版本号开启隐藏开发者选项。"
+  "versionCode": 215,
+  "versionName": "1.0.1-release-test",
+  "apkUrl": "https://github.com/yh-02/ruina-hd-re-android/releases/download/v1.0.1-release-test/ruina-hd-re-release-1.0.1-test.apk",
+  "apkSize": 333780903,
+  "changelog": "正式版更新流程临时测试：打开应用后自动检查、显示更新日志，并验证浏览器下载入口。"
 }
