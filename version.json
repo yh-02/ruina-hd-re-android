@@ -1,7 +1,7 @@
 {
-  "versionCode": 214,
-  "versionName": "1.0",
-  "apkUrl": "https://github.com/yh-02/ruina-hd-re-android/releases/download/v1.0/ruina-hd-re-1.0.apk",
-  "apkSize": 333785638,
-  "changelog": "正式版 1.0：新增游戏日志查看、五击版本号开启隐藏开发者选项。"
+  "versionCode": 215,
+  "versionName": "1.0.1",
+  "apkUrl": "https://github.com/yh-02/ruina-hd-re-android/releases/download/v1.0.1/ruina-hd-re-1.0.1.apk",
+  "apkSize": 333785839,
+  "changelog": "修复探索经验在角色升级时显示为负数的问题。调整跨级经验累计计算，保留正确的探索经验进度。"
 }
