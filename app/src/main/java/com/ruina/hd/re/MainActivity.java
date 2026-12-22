@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -30,6 +31,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONObject;
@@ -270,6 +272,7 @@ public class MainActivity extends Activity {
     private final List<Runnable> activeRepeats = new ArrayList<>();
     private boolean controlsShown = true;
     private boolean nativeModalOpen = false;
+    private boolean webModalTouchOpen = false;
     private float uiScale = 1f;
     private View dpadView = null;
     private View stickView = null;
@@ -378,8 +381,13 @@ public class MainActivity extends Activity {
     private static final int REQ_EXPORT_SAVES = 4101;
     private static final int REQ_IMPORT_SAVES = 4102;
     private static final int REQ_EXPORT_LOG = 4103;
-    private static final String REPO_RAW = "https://raw.githubusercontent.com/yh-02/ruina-hd-re-android/main/";
-    private static final String UPDATE_URL = REPO_RAW + ("beta".equals(BuildConfig.UPDATE_CHANNEL) ? "version-beta.json" : "version.json");
+    private static final String UPDATE_FILE = "version.json";
+    private static final String[] UPDATE_URLS = new String[] {
+            "https://raw.githubusercontent.com/yh-02/ruina-hd-re-android/main/" + UPDATE_FILE,
+            "https://api.github.com/repos/yh-02/ruina-hd-re-android/contents/" + UPDATE_FILE,
+            "https://fastly.jsdelivr.net/gh/yh-02/ruina-hd-re-android@main/" + UPDATE_FILE
+    };
+    private static final String PAN_UPDATE_URL = "https://pan.quark.cn/s/6a335dd97493";
     private long lastDownloadId = -1L;
     private BroadcastReceiver updateReceiver = null;
     private String pendingExportJson = null;
@@ -387,6 +395,39 @@ public class MainActivity extends Activity {
     private int assetPort = 0;
     private boolean mainPageLoaded = false;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private boolean activityResumed = false;
+    private boolean mainPageReady = false;
+    private boolean launchUpdateCheckDone = false;
+    private boolean launchLatestToastShown = false;
+    private boolean updateCheckInFlight = false;
+    private final Runnable launchUpdateCheckRunnable = new Runnable() {
+        @Override public void run() {
+            if (!activityResumed || !mainPageLoaded || launchUpdateCheckDone || isFinishing() || isDestroyed()) return;
+            checkForUpdateOnLaunch();
+        }
+    };
+    // WebViewClient 回调兜底：页面若加载完成但没有回调（或 URL 形态不匹配），仍触发启动检查。
+    private final Runnable launchUpdateFallback = new Runnable() {
+        @Override public void run() {
+            if (launchUpdateCheckDone || !mainPageLoaded || isFinishing() || isDestroyed()) return;
+            if (!activityResumed) {
+                uiHandler.postDelayed(this, 1000);
+                return;
+            }
+            mainPageReady = true;
+            appendLog("UPDATE", "启动检查使用页面加载兜底触发");
+            checkForUpdateOnLaunch();
+        }
+    };
+    private static final long UPDATE_CHECK_INTERVAL_MS = 60L * 60L * 1000L;
+    private long sessionSnoozedUpdateCode = -1L;
+    private final Runnable periodicUpdateCheck = new Runnable() {
+        @Override public void run() {
+            if (!activityResumed || isFinishing() || isDestroyed()) return;
+            if (mainPageLoaded && !updateCheckInFlight) checkForUpdateAutomatic(false);
+            if (activityResumed && !isFinishing() && !isDestroyed()) uiHandler.postDelayed(this, UPDATE_CHECK_INTERVAL_MS);
+        }
+    };
     private final Runnable pagePoll = new Runnable() {
         @Override public void run() {
             if (web == null) return;
@@ -408,9 +449,9 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         web = new NoLongPressWebView(this);
-        // 正式版默认关闭 WebView 调试；Beta 默认开启；隐藏入口可手动切换
+        // 正式版默认关闭 WebView 调试；隐藏入口可手动切换
         boolean wvDebug = getSharedPreferences("ruina_settings", MODE_PRIVATE)
-                .getBoolean("webview_debug", "beta".equals(BuildConfig.UPDATE_CHANNEL));
+                .getBoolean("webview_debug", false);
         WebView.setWebContentsDebuggingEnabled(wvDebug);
         web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings();
@@ -446,6 +487,21 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 return !(url.startsWith("http://ruina.local") || url.startsWith("http://127.0.0.1:"));
+            }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (webModalTouchOpen) {
+                    webModalTouchOpen = false;
+                    applyNativeVisibility();
+                }
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if ("http://ruina.local/index.html".equals(url)) {
+                    mainPageReady = true;
+                    appendLog("UPDATE", "主页面加载完成，准备执行启动检查");
+                    scheduleLaunchUpdateCheck();
+                }
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
                 Uri u = request.getUrl();
@@ -571,6 +627,10 @@ public class MainActivity extends Activity {
         if (mainPageLoaded) return;
         mainPageLoaded = true;
         web.loadUrl("http://ruina.local/index.html");
+        appendLog("UPDATE", "主页面导航已提交，已安排启动更新检查");
+        scheduleLaunchUpdateCheck();
+        uiHandler.removeCallbacks(launchUpdateFallback);
+        uiHandler.postDelayed(launchUpdateFallback, 10000);
     }
 
     private void buildControls(FrameLayout root) {
@@ -1048,13 +1108,13 @@ public class MainActivity extends Activity {
         if (journalKey != null) journalKey.setVisibility(titleMode ? View.GONE : View.VISIBLE);
         if (functionBar != null) functionBar.setVisibility(nativeModalOpen ? View.GONE : View.VISIBLE);
         syncMenuDismissLayer();
-        if (touchShield != null) touchShield.setVisibility(!nativeModalOpen && touchShieldOn ? View.VISIBLE : View.GONE);
+        if (touchShield != null) touchShield.setVisibility(!nativeModalOpen && touchShieldOn && !webModalTouchOpen ? View.VISIBLE : View.GONE);
         updateZoneShields();
     }
 
     private void updateZoneShields() {
         if (zoneLeftShield == null || zoneRightShield == null) return;
-        boolean show = !nativeModalOpen && controlsShown && !touchShieldOn;
+        boolean show = !nativeModalOpen && controlsShown && !touchShieldOn && !webModalTouchOpen;
         if (!show || screenWpx <= 0 || screenHpx <= 0) {
             zoneLeftShield.setVisibility(View.GONE);
             zoneRightShield.setVisibility(View.GONE);
@@ -1148,10 +1208,65 @@ public class MainActivity extends Activity {
         js("(function(){try{if(window.Ruina&&window.Ruina.androidBack)return window.Ruina.androidBack();}catch(e){}})()");
     }
 
+    /* 关于弹窗安全区：把原生虚拟控件（功能栏、摇杆/方向键、确认/取消/子菜单）的实际屏幕矩形映射给网页 */
+    private void addVisibleControlRect(org.json.JSONArray arr, View v) {
+        if (v == null || !v.isShown() || v.getWidth() <= 0 || v.getHeight() <= 0) return;
+        try {
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            double w = Math.abs(v.getWidth() * v.getScaleX());
+            double h = Math.abs(v.getHeight() * v.getScaleY());
+            JSONObject r = new JSONObject();
+            r.put("x", (double) loc[0]);
+            r.put("y", (double) loc[1]);
+            r.put("w", w);
+            r.put("h", h);
+            arr.put(r);
+        } catch (Exception ignored) {}
+    }
+
+    private String buildModalSafeAreaJson() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("webLeft", webLeft);
+            o.put("webTop", webTop);
+            o.put("webW", webWpx);
+            o.put("webH", webHpx);
+            o.put("screenW", screenWpx);
+            o.put("screenH", screenHpx);
+            org.json.JSONArray rects = new org.json.JSONArray();
+            if (functionBar != null && functionBar.isShown()) addVisibleControlRect(rects, functionBar);
+            if (padPanel != null && padPanel.isShown()) {
+                if (stickView != null && stickView.isShown()) addVisibleControlRect(rects, stickView);
+                if (dpadView != null && dpadView.isShown() && dpadView instanceof ViewGroup) {
+                    ViewGroup vg = (ViewGroup) dpadView;
+                    for (int i = 0; i < vg.getChildCount(); i++) addVisibleControlRect(rects, vg.getChildAt(i));
+                }
+            }
+            if (actionsPanel != null && actionsPanel.isShown()) {
+                for (int i = 0; i < actionsPanel.getChildCount(); i++) addVisibleControlRect(rects, actionsPanel.getChildAt(i));
+            }
+            o.put("rects", rects);
+        } catch (Exception e) {
+            Log.w("RuinaHD", "build modal safe area failed", e);
+        }
+        return o.toString();
+    }
+
+    // 关于弹窗安全区（供网页布局避让原生控件；在主线程实时读取控件坐标）
+    private volatile String modalSafeAreaJson = "{}";
+
     private final class AppBridge {
         @JavascriptInterface public void setModalOpen(final boolean open) {
             runOnUiThread(() -> {
                 nativeModalOpen = open;
+                applyNativeVisibility();
+            });
+        }
+        @JavascriptInterface public void setWebModalTouch(final boolean open) {
+            runOnUiThread(() -> {
+                if (webModalTouchOpen == open) return;
+                webModalTouchOpen = open;
                 applyNativeVisibility();
             });
         }
@@ -1275,8 +1390,33 @@ public class MainActivity extends Activity {
                 return "{}";
             }
         }
+        @JavascriptInterface public String getModalSafeArea() {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                modalSafeAreaJson = buildModalSafeAreaJson();
+                return modalSafeAreaJson;
+            }
+            final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+            runOnUiThread(() -> {
+                try {
+                    modalSafeAreaJson = buildModalSafeAreaJson();
+                } catch (Exception e) {
+                    Log.w("RuinaHD", "read modal safe area failed", e);
+                } finally {
+                    latch.countDown();
+                }
+            });
+            try {
+                latch.await(120, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return modalSafeAreaJson;
+        }
         @JavascriptInterface public void checkUpdate() {
             checkForUpdate();
+        }
+        @JavascriptInterface public void openUpdateLog() {
+            showUpdateLogFromRemote();
         }
         @JavascriptInterface public void logJs(String level, String msg) {
             appendLog(level == null ? "JS" : level, msg);
@@ -1311,7 +1451,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public boolean isWebViewDebug() {
-            return getSharedPreferences("ruina_settings", MODE_PRIVATE).getBoolean("webview_debug", "beta".equals(BuildConfig.UPDATE_CHANNEL));
+            return getSharedPreferences("ruina_settings", MODE_PRIVATE).getBoolean("webview_debug", false);
         }
         @JavascriptInterface public void setWebViewDebug(final boolean on) {
             getSharedPreferences("ruina_settings", MODE_PRIVATE).edit().putBoolean("webview_debug", on).apply();
@@ -1334,6 +1474,64 @@ public class MainActivity extends Activity {
     }
 
     // ===== 游戏内更新：检查 / 下载 / 安装 =====
+    private void scheduleLaunchUpdateCheck() {
+        if (launchUpdateCheckDone || !mainPageReady || !activityResumed) return;
+        uiHandler.removeCallbacks(launchUpdateCheckRunnable);
+        uiHandler.postDelayed(launchUpdateCheckRunnable, 1200);
+    }
+
+    private void checkForUpdateOnLaunch() {
+        if (launchUpdateCheckDone || !mainPageLoaded || !activityResumed) return;
+        launchUpdateCheckDone = true;
+        appendLog("UPDATE", "执行应用启动自动检查");
+        checkForUpdateAutomatic(true);
+        uiHandler.removeCallbacks(periodicUpdateCheck);
+        uiHandler.postDelayed(periodicUpdateCheck, UPDATE_CHECK_INTERVAL_MS);
+    }
+
+    private void checkForUpdateAutomatic(boolean isLaunchCheck) {
+        if (updateCheckInFlight || isFinishing() || isDestroyed()) return;
+        updateCheckInFlight = true;
+        new Thread(() -> {
+            final String json = fetchUpdateJson();
+            runOnUiThread(() -> {
+                updateCheckInFlight = false;
+                showAutomaticUpdateResult(json, isLaunchCheck);
+            });
+        }).start();
+    }
+
+    private void showAutomaticUpdateResult(String json, boolean isLaunchCheck) {
+        if (json == null || json.isEmpty()) {
+            appendLog("UPDATE", isLaunchCheck ? "启动时自动检查更新失败" : "前台定时检查更新失败");
+            return;
+        }
+        try {
+            JSONObject o = new JSONObject(json);
+            long code = o.optLong("versionCode", 0);
+            if (code <= 0 || o.optString("apkUrl", "").isEmpty()) return;
+            long installedCode = currentVersionCode();
+            if (code <= installedCode) {
+                sessionSnoozedUpdateCode = -1L;
+                if (isLaunchCheck && !launchLatestToastShown) {
+                    launchLatestToastShown = true;
+                    android.widget.Toast.makeText(this, "当前版本已是最新", android.widget.Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
+            launchUpdateCheckDone = true;
+            if (sessionSnoozedUpdateCode == code) return;
+            showUpdateDialog(code, o.optString("versionName", ""), o.optString("apkUrl", ""),
+                    o.optLong("apkSize", 0), o.optString("changelog", ""));
+        } catch (Exception e) {
+            Log.w("RuinaHD", "automatic update check parse failed", e);
+        }
+    }
+
+    private void snoozeUpdate(long versionCode) {
+        sessionSnoozedUpdateCode = versionCode;
+    }
+
     private void checkForUpdate() {
         new Thread(() -> {
             final String json = fetchUpdateJson();
@@ -1341,30 +1539,87 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private String fetchUpdateJson() {
-        HttpURLConnection conn = null;
-        try {
-            URL url = new URL(UPDATE_URL);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(8000);
-            conn.setRequestProperty("User-Agent", "RuinaHD-Updater");
-            if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) return null;
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = r.readLine()) != null) {
-                    sb.append(line);
-                    if (sb.length() > 64 * 1024) break;
-                }
-            }
-            return sb.toString();
-        } catch (Exception e) {
-            Log.w("RuinaHD", "check update failed", e);
-            return null;
-        } finally {
-            if (conn != null) conn.disconnect();
+    private void showUpdateLogFromRemote() {
+        new Thread(() -> {
+            final String json = fetchUpdateJson();
+            runOnUiThread(() -> showUpdateLogResult(json));
+        }).start();
+    }
+
+    private void showUpdateLogResult(String json) {
+        if (isFinishing() || isDestroyed()) return;
+        if (json == null || json.isEmpty()) {
+            android.widget.Toast.makeText(this, "获取更新日志失败，请稍后再试", android.widget.Toast.LENGTH_SHORT).show();
+            return;
         }
+        try {
+            JSONObject o = new JSONObject(json);
+            final long newCode = o.optLong("versionCode", 0);
+            final String newName = o.optString("versionName", "");
+            final String apkUrl = o.optString("apkUrl", "");
+            final long apkSize = o.optLong("apkSize", 0);
+            final String changelog = o.optString("changelog", "");
+            if (newCode <= 0 || apkUrl.isEmpty()) {
+                android.widget.Toast.makeText(this, "更新信息无效", android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            showUpdateDialog(newCode, newName, apkUrl, apkSize, changelog, true);
+        } catch (Exception e) {
+            Log.w("RuinaHD", "parse update log json failed", e);
+            android.widget.Toast.makeText(this, "获取更新日志失败", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private String fetchUpdateJson() {
+        for (int i = 0; i < UPDATE_URLS.length; i++) {
+            HttpURLConnection conn = null;
+            long startedAt = android.os.SystemClock.elapsedRealtime();
+            String source = i == 0 ? "GitHub Raw" : (i == 1 ? "GitHub API" : "jsDelivr Fastly");
+            try {
+                String baseUrl = UPDATE_URLS[i];
+                String freshUrl = baseUrl + (baseUrl.contains("?") ? "&" : "?")
+                        + "_ruina_ts=" + System.currentTimeMillis();
+                conn = (HttpURLConnection) new URL(freshUrl).openConnection();
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent", "RuinaHD-Updater");
+                conn.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0");
+                conn.setRequestProperty("Pragma", "no-cache");
+                if (i == 1) conn.setRequestProperty("Accept", "application/vnd.github.raw+json");
+                int status = conn.getResponseCode();
+                if (status != HttpURLConnection.HTTP_OK) {
+                    appendLog("UPDATE", source + " HTTP " + status + "，尝试备用源");
+                    continue;
+                }
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null) {
+                        sb.append(line);
+                        if (sb.length() > 64 * 1024) throw new java.io.IOException("update json exceeds 64 KiB");
+                    }
+                }
+                JSONObject check = new JSONObject(sb.toString());
+                if (check.optLong("versionCode", 0) <= 0 || check.optString("apkUrl", "").isEmpty()) {
+                    appendLog("UPDATE", source + " 返回的 JSON 缺少必要字段，尝试备用源");
+                    continue;
+                }
+                if (i == 0) {
+                    appendLog("UPDATE", source + " 检查清单读取成功，耗时 " + (android.os.SystemClock.elapsedRealtime() - startedAt) + " ms");
+                    return sb.toString();
+                }
+                appendLog("UPDATE", source + " 读取候选清单 versionCode=" + check.optLong("versionCode"));
+                return sb.toString();
+            } catch (Exception e) {
+                appendLog("UPDATE", source + " 失败：" + e.getClass().getSimpleName() + ": " + e.getMessage());
+                Log.w("RuinaHD", "update source failed: " + source, e);
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        appendLog("UPDATE", "所有更新源均不可用");
+        return null;
     }
 
     private long currentVersionCode() {
@@ -1396,18 +1651,226 @@ public class MainActivity extends Activity {
                 android.widget.Toast.makeText(this, "已是最新版本", android.widget.Toast.LENGTH_SHORT).show();
                 return;
             }
-            String sizeStr = apkSize > 0 ? " · " + (apkSize / 1024 / 1024) + " MB" : "";
-            String msg = "新版本 " + newName + sizeStr;
-            if (!changelog.isEmpty()) msg += "\n\n" + changelog;
-            new AlertDialog.Builder(this)
-                    .setTitle("发现新版本")
-                    .setMessage(msg)
-                    .setPositiveButton("下载", (d, w) -> downloadApk(apkUrl, newName))
-                    .setNegativeButton("取消", null)
-                    .show();
+            showUpdateDialog(newCode, newName, apkUrl, apkSize, changelog);
         } catch (Exception e) {
             Log.w("RuinaHD", "parse update json failed", e);
             android.widget.Toast.makeText(this, "检查更新失败", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private GradientDrawable updatePanelDrawable() {
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { Color.rgb(250, 241, 219), Color.rgb(230, 211, 174) });
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(2), Color.rgb(133, 94, 42));
+        return bg;
+    }
+
+    private GradientDrawable updateActionDrawable(int fill, int stroke) {
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { fill, Color.rgb(Math.max(0, Color.red(fill) - 12), Math.max(0, Color.green(fill) - 12), Math.max(0, Color.blue(fill) - 12)) });
+        bg.setCornerRadius(dp(10));
+        bg.setStroke(dp(1), stroke);
+        return bg;
+    }
+
+    private StateListDrawable updateActionStates(int fill, int stroke, int pressedFill, int pressedStroke) {
+        StateListDrawable states = new StateListDrawable();
+        GradientDrawable pressed = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] { pressedFill, Color.rgb(Math.max(0, Color.red(pressedFill) - 14), Math.max(0, Color.green(pressedFill) - 14), Math.max(0, Color.blue(pressedFill) - 14)) });
+        pressed.setCornerRadius(dp(10));
+        pressed.setStroke(dp(2), pressedStroke);
+        GradientDrawable normal = updateActionDrawable(fill, stroke);
+        states.addState(new int[] { android.R.attr.state_pressed }, pressed);
+        states.addState(new int[] { android.R.attr.state_focused }, pressed);
+        states.addState(new int[] {}, normal);
+        return states;
+    }
+
+    private TextView updateText(String text, int sizeSp, int color, boolean bold) {
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+        v.setTextColor(color);
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setIncludeFontPadding(true);
+        if (bold) v.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        return v;
+    }
+
+    private View updateDivider() {
+        View divider = new View(this);
+        GradientDrawable line = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] { Color.TRANSPARENT, Color.rgb(151, 111, 53), Color.TRANSPARENT });
+        divider.setBackground(line);
+        return divider;
+    }
+
+    private void showUpdateDialog(long versionCode, String versionName, String apkUrl, long apkSize, String changelog) {
+        showUpdateDialog(versionCode, versionName, apkUrl, apkSize, changelog, false);
+    }
+
+    private void showUpdateDialog(long versionCode, String versionName, String apkUrl, long apkSize, String changelog, boolean logOnly) {
+        int ink = Color.rgb(55, 39, 24);
+        int muted = Color.rgb(110, 83, 49);
+        int gold = Color.rgb(139, 99, 43);
+
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackground(updatePanelDrawable());
+        shell.setClipToOutline(true);
+        shell.setElevation(dp(8));
+
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(shell).create();
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(22), dp(10), dp(14), dp(6));
+
+        TextView title = updateText("更新日志", 22, ink, true);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(40), 1f));
+
+        TextView closeButton = updateText("✕", 18, gold, true);
+        closeButton.setGravity(Gravity.CENTER);
+        closeButton.setPadding(0, 0, 0, 0);
+        closeButton.setMinWidth(dp(40));
+        closeButton.setMinHeight(dp(40));
+        closeButton.setElevation(dp(2));
+        closeButton.setBackground(updateActionStates(Color.rgb(247, 237, 216), Color.rgb(170, 134, 77), Color.rgb(233, 211, 166), Color.rgb(126, 87, 39)));
+        closeButton.setOnClickListener(v -> {
+            if (!logOnly) snoozeUpdate(versionCode);
+            dialog.dismiss();
+        });
+        header.addView(closeButton, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+        shell.addView(updateDivider(), new LinearLayout.LayoutParams(-1, dp(1)));
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(22), dp(9), dp(22), dp(8));
+
+        String sizeStr = apkSize > 0 ? "  ·  " + (apkSize / 1024 / 1024) + " MB" : "";
+        TextView version = updateText("版本  " + versionName + sizeStr, 14, gold, true);
+        content.addView(version, new LinearLayout.LayoutParams(-1, dp(26)));
+
+        ScrollView notesScroll = new ScrollView(this);
+        notesScroll.setFillViewport(false);
+        notesScroll.setVerticalScrollBarEnabled(true);
+        notesScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        notesScroll.setBackground(updateActionDrawable(Color.rgb(246, 235, 211), Color.rgb(190, 158, 105)));
+        notesScroll.setPadding(dp(12), dp(10), dp(10), dp(10));
+        TextView notes = updateText(changelog.isEmpty() ? "暂无更新说明。" : changelog, 14, muted, false);
+        notes.setGravity(Gravity.TOP | Gravity.START);
+        notes.setLineSpacing(dp(3), 1.0f);
+        notes.setTextIsSelectable(true);
+        notesScroll.addView(notes, new ScrollView.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams notesLp = new LinearLayout.LayoutParams(-1, dp(160));
+        notesLp.topMargin = dp(5);
+        content.addView(notesScroll, notesLp);
+        shell.addView(content, new LinearLayout.LayoutParams(-1, -2));
+
+        shell.addView(updateDivider(), new LinearLayout.LayoutParams(-1, dp(1)));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setPadding(dp(18), dp(12), dp(18), dp(14));
+
+        int parchmentFill = Color.rgb(247, 237, 216);
+        int parchmentStroke = Color.rgb(176, 140, 80);
+        int pressedFill = Color.rgb(235, 211, 157);
+        int pressedStroke = Color.rgb(126, 87, 39);
+
+        if (logOnly) {
+            TextView panDownloadButton = updateText("网盘下载", 14, ink, true);
+            panDownloadButton.setGravity(Gravity.CENTER);
+            panDownloadButton.setPadding(dp(6), 0, dp(6), 0);
+            panDownloadButton.setMinHeight(dp(46));
+            panDownloadButton.setElevation(dp(3));
+            panDownloadButton.setBackground(updateActionStates(Color.rgb(240, 222, 184), Color.rgb(151, 111, 53), pressedFill, pressedStroke));
+            panDownloadButton.setLetterSpacing(0.02f);
+            panDownloadButton.setOnClickListener(v -> {
+                dialog.dismiss();
+                openUpdateLink(PAN_UPDATE_URL);
+            });
+            actions.addView(panDownloadButton, new LinearLayout.LayoutParams(-1, dp(46)));
+            shell.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+
+            dialog.setCancelable(false);
+            dialog.setCanceledOnTouchOutside(false);
+            dialog.show();
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            int logDialogWidth = Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(620));
+            if (logDialogWidth < dp(280)) logDialogWidth = getResources().getDisplayMetrics().widthPixels - dp(24);
+            dialog.getWindow().setLayout(logDialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+            return;
+        }
+
+        TextView laterButton = updateText("稍后提醒", 14, ink, true);
+        laterButton.setGravity(Gravity.CENTER);
+        laterButton.setPadding(dp(6), 0, dp(6), 0);
+        laterButton.setMinHeight(dp(46));
+        laterButton.setElevation(dp(2));
+        laterButton.setBackground(updateActionStates(parchmentFill, parchmentStroke, pressedFill, pressedStroke));
+        laterButton.setLetterSpacing(0.02f);
+        laterButton.setOnClickListener(v -> {
+            snoozeUpdate(versionCode);
+            dialog.dismiss();
+        });
+        LinearLayout.LayoutParams laterLp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        laterLp.rightMargin = dp(10);
+        actions.addView(laterButton, laterLp);
+
+        TextView panButton = updateText("网盘更新", 14, ink, true);
+        panButton.setGravity(Gravity.CENTER);
+        panButton.setPadding(dp(6), 0, dp(6), 0);
+        panButton.setMinHeight(dp(46));
+        panButton.setElevation(dp(2));
+        panButton.setBackground(updateActionStates(Color.rgb(244, 230, 202), parchmentStroke, pressedFill, pressedStroke));
+        panButton.setLetterSpacing(0.02f);
+        panButton.setOnClickListener(v -> {
+            dialog.dismiss();
+            openUpdateLink(PAN_UPDATE_URL);
+        });
+        LinearLayout.LayoutParams panLp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        panLp.rightMargin = dp(10);
+        actions.addView(panButton, panLp);
+
+        TextView downloadButton = updateText("下载更新", 14, ink, true);
+        downloadButton.setGravity(Gravity.CENTER);
+        downloadButton.setPadding(dp(6), 0, dp(6), 0);
+        downloadButton.setMinHeight(dp(46));
+        downloadButton.setElevation(dp(3));
+        downloadButton.setBackground(updateActionStates(Color.rgb(240, 222, 184), Color.rgb(151, 111, 53), pressedFill, pressedStroke));
+        downloadButton.setLetterSpacing(0.02f);
+        downloadButton.setOnClickListener(v -> {
+            dialog.dismiss();
+            openUpdateLink(apkUrl);
+        });
+        actions.addView(downloadButton, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        shell.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.show();
+        dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        int dialogWidth = Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(620));
+        if (dialogWidth < dp(280)) dialogWidth = getResources().getDisplayMetrics().widthPixels - dp(24);
+        dialog.getWindow().setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private void openUpdateLink(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(i);
+        } catch (Exception e) {
+            Log.w("RuinaHD", "open update link failed", e);
+            android.widget.Toast.makeText(this, "无法打开链接", android.widget.Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -2150,8 +2613,26 @@ public class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus && web != null) immersive(); }
     @Override public void onBackPressed() { triggerAndroidBack(); }
-    @Override protected void onPause() { stopAllRepeats(); if (web != null) web.onPause(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+    @Override protected void onPause() {
+        activityResumed = false;
+        uiHandler.removeCallbacks(launchUpdateCheckRunnable);
+        if (!launchUpdateCheckDone && mainPageLoaded) uiHandler.postDelayed(launchUpdateFallback, 1500);
+        uiHandler.removeCallbacks(periodicUpdateCheck);
+        stopAllRepeats();
+        if (web != null) web.onPause();
+        super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        activityResumed = true;
+        if (web != null) web.onResume();
+        if (!launchUpdateCheckDone) {
+            scheduleLaunchUpdateCheck();
+        } else {
+            uiHandler.removeCallbacks(periodicUpdateCheck);
+            uiHandler.postDelayed(periodicUpdateCheck, UPDATE_CHECK_INTERVAL_MS);
+        }
+    }
     @Override protected void onDestroy() {
         uiHandler.removeCallbacks(pagePoll);
         stopAllRepeats();

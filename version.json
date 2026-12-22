@@ -1,7 +1,7 @@
 {
-  "versionCode": 215,
-  "versionName": "1.0.1",
-  "apkUrl": "https://github.com/yh-02/ruina-hd-re-android/releases/download/v1.0.1/ruina-hd-re-1.0.1.apk",
-  "apkSize": 333785839,
-  "changelog": "修复探索经验在角色升级时显示为负数的问题。调整跨级经验累计计算，保留正确的探索经验进度。"
+  "versionCode": 216,
+  "versionName": "1.0.2",
+  "apkUrl": "https://github.com/yh-02/ruina-hd-re-android/releases/download/v1.0.2/ruina-hd-re-1.0.2.apk",
+  "apkSize": 327494441,
+  "changelog": "战斗指令界面新增「↩ 返回」按钮：第二、第三、第四位角色在选择行动时，可以退回上一位可行动角色重新选择，已选的行动和预扣的道具会一并撤销。"
 }

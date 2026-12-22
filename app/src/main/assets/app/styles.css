@@ -5375,7 +5375,6 @@ html, body {
 
 /* ===== 游戏日志查看器 & 开发者选项 ===== */
 .about-version-tap { cursor: pointer; }
-.about-channel { font-size: 12px; color: #8a6a30; margin-left: 4px; }
 .log-modal-panel { width: min(720px, 94vw) !important; max-height: 86vh; }
 .log-body {
   flex: 1; min-height: 200px; max-height: 46vh; overflow-y: auto;
@@ -5391,4 +5390,77 @@ html, body {
 @media (max-width: 520px) {
   .about-wrapper-credit { display: inline-block; }
   .title-credits span:last-child { flex-basis: 100%; text-align: center; }
+}
+
+/* 关于弹窗：在原生虚拟控件之间的安全区内放大（宽、高均放大，不压控件） */
+#about-info-modal {
+  --about-pad-left: 18vw;
+  --about-pad-right: 22vw;
+  --about-pad-top: 42px;
+  --about-pad-bottom: 14px;
+  padding: var(--about-pad-top) var(--about-pad-right) var(--about-pad-bottom) var(--about-pad-left) !important;
+  align-items: center;
+  justify-content: center;
+}
+#about-info-modal .parchment-modal {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: min(78vh, 100%) !important;
+  max-height: 100% !important;
+  padding: 20px 28px 22px !important;
+  gap: 12px !important;
+  box-sizing: border-box;
+}
+#about-info-modal .modal-head-row {
+  flex: 0 0 auto;
+}
+#about-info-modal .modal-title {
+  font-size: 24px !important;
+  letter-spacing: 2px !important;
+}
+#about-info-modal .close-x {
+  width: 38px;
+  height: 38px;
+  font-size: 17px;
+  flex: 0 0 auto;
+}
+#about-info-modal .about-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 4px 6px 4px 4px;
+  overflow-y: auto;
+}
+#about-info-modal .modal-desc {
+  font-size: 16px !important;
+  line-height: 1.6 !important;
+}
+#about-info-modal .repo-link {
+  font-size: 15px;
+  line-height: 1.5;
+  word-break: break-all;
+  border-radius: 3px;
+}
+#about-info-modal .repo-link.kb-focus {
+  padding: 2px 4px;
+}
+#about-info-modal .modal-actions {
+  margin-top: auto;
+  padding-top: 14px;
+  display: flex;
+  justify-content: stretch;
+  gap: 14px;
+}
+#about-info-modal .modal-actions .parchment-btn {
+  flex: 1 1 0;
+  min-height: 46px;
+  padding: 12px 16px !important;
+  font-size: 15px !important;
+  letter-spacing: 0.12em;
+}
+#about-info-modal .kb-focus {
+  outline: none !important;
+  box-shadow: 0 0 0 2px #f2c96d, 0 0 0 4px rgba(242, 201, 109, 0.35), 0 4px 12px rgba(45, 28, 12, 0.4) !important;
 }

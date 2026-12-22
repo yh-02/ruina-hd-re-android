@@ -995,28 +995,65 @@
         // Collect player commands for each alive hero (skip heroes incapacitated by Stop, Confuse/Charm, or Berserk)
         const heroActions = [];
         const reservedItems = new Map();
-        for (const hero of aliveHeroes) {
+        const findPreviousCommandIndex = (fromIndex) => {
+          for (let idx = fromIndex - 1; idx >= 0; idx--) {
+            const candidate = aliveHeroes[idx];
+            if (!this.isStopped(candidate) && !this.isConfused(candidate) && !this.isBerserk(candidate)) return idx;
+          }
+          return -1;
+        };
+        let heroIndex = 0;
+        while (heroIndex < aliveHeroes.length) {
+          let hero = aliveHeroes[heroIndex];
           if (isStale()) return;
           hero.guarding = false;
           if (this.isStopped(hero)) {
             heroActions.push({ side: 'hero', actor: hero, agi: this.getEffectiveHeroStats(hero).agi, act: { type: 'stopped' } });
+            heroIndex++;
             continue;
           }
           if (this.isConfused(hero)) {
             const hFx = this.game.getActorEquipEffects(hero);
             const initBonus = hFx.preemptive ? 10000 : 0;
             heroActions.push({ side: 'hero', actor: hero, agi: this.getEffectiveHeroStats(hero).agi + initBonus, act: { type: 'confused' } });
+            heroIndex++;
             continue;
           }
           if (this.isBerserk(hero)) {
             const hFx = this.game.getActorEquipEffects(hero);
             const initBonus = hFx.preemptive ? 10000 : 0;
             heroActions.push({ side: 'hero', actor: hero, agi: this.getEffectiveHeroStats(hero).agi + initBonus, act: { type: 'berserk' } });
+            heroIndex++;
             continue;
           }
           this.render(hero.id);
-          const act = await this.promptActorCommand(hero, reservedItems);
+          let act = await this.promptActorCommand(hero, reservedItems, findPreviousCommandIndex(heroIndex) >= 0);
           if (isStale() || !act || act.type === 'abort') return;
+          while (act.type === 'back') {
+            const previousIndex = findPreviousCommandIndex(heroIndex);
+            if (previousIndex < 0) {
+              act = await this.promptActorCommand(hero, reservedItems, false);
+              if (isStale() || !act || act.type === 'abort') return;
+              continue;
+            }
+            const previousHero = aliveHeroes[previousIndex];
+            const removedActions = heroActions.filter((entry) => aliveHeroes.indexOf(entry.actor) >= previousIndex);
+            for (const removed of removedActions) {
+              if (removed.act && removed.act.type === 'item' && removed.act.item) {
+                const count = (reservedItems.get(removed.act.item.id) || 0) - 1;
+                if (count > 0) reservedItems.set(removed.act.item.id, count);
+                else reservedItems.delete(removed.act.item.id);
+              }
+            }
+            for (let idx = heroActions.length - 1; idx >= 0; idx--) {
+              if (aliveHeroes.indexOf(heroActions[idx].actor) >= previousIndex) heroActions.splice(idx, 1);
+            }
+            heroIndex = previousIndex;
+            hero = previousHero;
+            this.render(hero.id);
+            act = await this.promptActorCommand(hero, reservedItems, findPreviousCommandIndex(heroIndex) >= 0);
+            if (isStale() || !act || act.type === 'abort') return;
+          }
           if (act.type === 'escape') {
             this.clearCommandPanel('队伍正在尝试撤退……');
             this.setLog('队伍尝试撤退……');
@@ -1044,6 +1081,7 @@
           const hFx = this.game.getActorEquipEffects(hero);
           const initBonus = hFx.preemptive ? 10000 : 0;
           heroActions.push({ side: 'hero', actor: hero, agi: this.getEffectiveHeroStats(hero).agi + initBonus, act });
+          heroIndex++;
         }
         if (isStale()) return;
 
@@ -1274,7 +1312,7 @@
       this.onEnemyCardHover = null;
     }
 
-    promptActorCommand(actor, reservedItems = null) {
+    promptActorCommand(actor, reservedItems = null, canGoBack = false) {
       return new Promise((resolve) => {
         this.isInputPhase = true;
         const promptEl = document.getElementById('battle-actor-prompt');
@@ -1864,6 +1902,9 @@
         addBtn('⚗ 道具', openItemSublist);
         if (this.canEscape) {
           addBtn('↶ 撤退', () => cleanupAndResolve({ type: 'escape' }));
+        }
+        if (canGoBack) {
+          addBtn('↩ 返回', () => cleanupAndResolve({ type: 'back' }));
         }
 
         const onKey = (e) => {

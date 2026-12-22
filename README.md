@@ -5,7 +5,6 @@
 ## 下载
 
 - [正式版下载页](https://yh-02.github.io/ruina-hd-re-android/release/)（仅显示正式版）
-- [Beta 测试版下载页](https://yh-02.github.io/ruina-hd-re-android/beta/)（仅显示 Beta）
 
 ## 游戏截图
 
@@ -19,9 +18,8 @@
 
 ## 版本
 
-- 正式版：`com.ruina.hd.re`，`1.0`
-- Beta：`com.ruina.hd.re.beta`，`1.0-beta`
-- 更新清单：`version.json`（正式版）、`version-beta.json`（Beta）
+- 正式版：`com.ruina.hd.re`，`1.0.2`
+- 更新清单：`version.json`
 - 完整 APK 由各下载页链接到对应的 [GitHub Release](https://github.com/yh-02/ruina-hd-re-android/releases)；APK 包含运行素材，源码仓库不包含素材目录。
 
 ## 构建
@@ -29,13 +27,12 @@
 需要 JDK 21、Android SDK 28 和 Gradle 8.10.2。将授权的签名材料放在仓库外 `/workspace/signing/`：
 
 - `release.keystore`
-- `debug.keystore`
 - `keystore.properties`
 
 签名材料不会提交。设置好 Android SDK 后执行：
 
 ```sh
-./gradlew assembleRelease assembleBeta
+./gradlew assembleRelease
 ```
 
 没有签名材料时可编译，但需自行完成 APK 发布构建。

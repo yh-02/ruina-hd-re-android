@@ -595,8 +595,16 @@ const GS_SLIDER_SPECS = {
       if (!a || amount <= 0) return false;
       a.exp += amount;
       let leveled = false;
+      const ttexpActorId = Math.max(1, Math.min(4, Number(this.state.variables && this.state.variables[2]) || 1));
+      const countedForTtexp = actorId >= 1 && actorId <= ttexpActorId && this.state.party.includes(actorId);
       while (a.level < 50 && a.exp >= this.expForNextLevel(actorId)) {
-        a.exp -= this.expForNextLevel(actorId);
+        const levelExp = this.expForNextLevel(actorId);
+        a.exp -= levelExp;
+        if (countedForTtexp && this.inGame && this.state.variables
+            && Number.isFinite(Number(this.state.variables[28]))) {
+          // Keep CE32's EXP-sum minus expedition-start baseline stable across level-up rollover.
+          this.state.variables[28] = Number(this.state.variables[28]) - levelExp;
+        }
         a.level++;
         this.syncActorSkillsForLevel(a);
         const st = this.getActorStats(actorId);
@@ -606,6 +614,7 @@ const GS_SLIDER_SPECS = {
       }
       return leveled;
     }
+
 
     fullHealParty() {
       for (const a of this.getPartyActors()) {
@@ -1190,6 +1199,87 @@ const GS_SLIDER_SPECS = {
       window.RuinaAudio.playBGM('Tale', { fadein: 600 });
       this.showScreen('title-screen');
       this.refreshTitleMenuFocus();
+    }
+
+    // 关于弹窗安全区：按原生虚拟控件实际位置计算四边留白，保证放大后不压控件
+    applyAboutModalSafeArea() {
+      const overlay = document.getElementById('about-info-modal');
+      if (!overlay) return;
+      const W = Math.max(1, window.innerWidth || 1440);
+      const H = Math.max(1, window.innerHeight || 800);
+      const gap = 16;
+      let bridge = null;
+      try {
+        if (window.AndroidApp && window.AndroidApp.getModalSafeArea) {
+          const raw = window.AndroidApp.getModalSafeArea();
+          bridge = raw ? JSON.parse(raw) : null;
+        }
+      } catch (_) { bridge = null; }
+      let rects = [];
+      if (bridge && bridge.webW > 0 && bridge.webH > 0 && Array.isArray(bridge.rects)) {
+        const sx = W / bridge.webW;
+        const sy = H / bridge.webH;
+        rects = bridge.rects.map((r) => {
+          const x1 = (Number(r.x) - Number(bridge.webLeft || 0)) * sx;
+          const y1 = (Number(r.y) - Number(bridge.webTop || 0)) * sy;
+          return { x1, y1, x2: x1 + Number(r.w) * sx, y2: y1 + Number(r.h) * sy };
+        }).filter((r) => r.x2 > 0 && r.y2 > 0 && r.x1 < W && r.y1 < H);
+      }
+      const cx = W / 2;
+      let safeL = 0, safeR = W;
+      if (rects.length > 0) {
+        rects.forEach((r) => {
+          // 横跨中心的控件（例如展开的功能栏）不能用左右避让，交给上下避让
+          if (r.x1 < cx - 1 && r.x2 > cx + 1) return;
+          const midX = (r.x1 + r.x2) / 2;
+          if (midX < cx) safeL = Math.max(safeL, r.x2);
+          else safeR = Math.min(safeR, r.x1);
+        });
+      } else if (!bridge || !(bridge.webW > 0)) {
+        // 未注入原生桥时的默认布局近似值：左下摇杆右缘 / 右下确认键左缘
+        safeL = W * 0.168;
+        safeR = W * 0.791;
+      }
+      let top = 28;
+      const fps = document.getElementById('ruina-fps');
+      if (fps && fps.style.display !== 'none' && fps.getClientRects().length) {
+        const fr = fps.getBoundingClientRect();
+        if (fr.height > 0) top = Math.max(top, fr.bottom + 4);
+      }
+      let padL = Math.max(12, Math.ceil(safeL + gap));
+      let padR = Math.max(12, Math.ceil((W - safeR) + gap));
+      let padT = Math.max(20, Math.ceil(top + gap));
+      let padB = 14;
+      // 控件横跨弹窗可用区域时，再用上下边界避开，确保任何自定义布局都不压键
+      if (rects.length > 0) {
+        const left = padL;
+        const right = W - padR;
+        rects.forEach((r) => {
+          if (r.x2 <= left + 2 || r.x1 >= right - 2) return;
+          const midY = (r.y1 + r.y2) / 2;
+          if (midY < H / 2) padT = Math.max(padT, Math.ceil(r.y2 + gap));
+          else padB = Math.max(padB, Math.ceil(H - r.y1 + gap));
+        });
+      }
+      // 极端自定义按键布局压缩过狠时，保留最小可读宽度
+      if (W - padL - padR < W * 0.42) {
+        padL = Math.max(12, Math.floor(W * 0.14));
+        padR = Math.max(12, Math.floor(W * 0.20));
+      }
+      overlay.style.setProperty('--about-pad-left', padL + 'px');
+      overlay.style.setProperty('--about-pad-right', padR + 'px');
+      overlay.style.setProperty('--about-pad-top', padT + 'px');
+      overlay.style.setProperty('--about-pad-bottom', padB + 'px');
+    }
+
+    // 关于/游戏日志网页弹窗打开期间，临时放开原生触屏屏蔽层（不修改触屏设置）
+    syncWebModalTouch() {
+      const about = document.getElementById('about-info-modal');
+      const log = document.getElementById('log-modal');
+      const open = !!((about && !about.classList.contains('hidden')) || (log && !log.classList.contains('hidden')));
+      try {
+        if (window.AndroidApp && window.AndroidApp.setWebModalTouch) window.AndroidApp.setWebModalTouch(open);
+      } catch (_) {}
     }
 
     refreshTitleMenuFocus() {
@@ -5005,10 +5095,12 @@ const GS_SLIDER_SPECS = {
       }
       if (this.activeModal === 'about-info') {
         const arr = [];
+        const updateLog = document.getElementById('btn-open-update-log');
         const check = document.getElementById('btn-check-update');
         const logs = document.getElementById('btn-open-logs');
         const repo = document.getElementById('btn-open-repo');
         const close = document.getElementById('btn-close-about-info');
+        if (updateLog) arr.push(updateLog);
         if (check) arr.push(check);
         if (logs) arr.push(logs);
         if (repo) arr.push(repo);
@@ -8640,6 +8732,7 @@ const GS_SLIDER_SPECS = {
       const modal = document.getElementById('log-modal');
       if (!modal) return;
       modal.classList.remove('hidden');
+      this.syncWebModalTouch();
       this.activeModal = 'log';
       this.modalFocusIdx = 0;
       this.renderLogs();
@@ -8650,6 +8743,7 @@ const GS_SLIDER_SPECS = {
     closeLogViewer(silent = false) {
       const modal = document.getElementById('log-modal');
       if (modal) modal.classList.add('hidden');
+      this.syncWebModalTouch();
       if (this.activeModal === 'log') this.activeModal = null;
       if (this.activeModalCloseFn) this.activeModalCloseFn = null;
       if (!silent) this.refreshGameFocusUI();
@@ -8896,6 +8990,7 @@ const GS_SLIDER_SPECS = {
           const el = document.getElementById(id);
           if (el) el.classList.add('hidden');
         });
+      this.syncWebModalTouch();
       this.refreshCursorTooltip();
     }
 
@@ -9099,6 +9194,10 @@ const GS_SLIDER_SPECS = {
       // 触屏操作：隐藏虚拟键焦点环，直到再次按虚拟键
       document.addEventListener('pointerdown', () => this.setKbnavMode(false), true);
       window.addEventListener('resize', () => { this._canvasMetricsDirty = true; this.scheduleGameShellWidth(1); this._scheduleOriginStripLayout(); });
+      window.addEventListener('resize', () => {
+        const about = document.getElementById('about-info-modal');
+        if (about && !about.classList.contains('hidden')) this.applyAboutModalSafeArea();
+      });
       this.scheduleGameShellWidth(2);
       // 恢复默认布局确认弹框
       const gsResetCancel = document.getElementById('btn-gs-reset-cancel');
@@ -9160,28 +9259,31 @@ const GS_SLIDER_SPECS = {
             const info = JSON.parse(window.AndroidApp.getVersionInfo());
             const el = document.getElementById('about-version');
             if (el && info && info.versionName) el.textContent = 'v' + info.versionName;
-            const ch = document.getElementById('about-channel');
-            if (ch) {
-              const isBeta = !!(info && info.versionName && String(info.versionName).indexOf('-beta') >= 0);
-              ch.textContent = isBeta ? '（Beta 测试版）' : '';
-            }
             this._verTapCount = 0;
           }
         } catch (e) {}
+        this.applyAboutModalSafeArea();
         document.getElementById('about-info-modal').classList.remove('hidden');
+        this.syncWebModalTouch();
         this.activeModal = 'about-info';
         this.modalFocusIdx = 0;
         this.refreshModalFocus();
         this.activeModalCloseFn = () => {
           document.getElementById('about-info-modal').classList.add('hidden');
+          this.syncWebModalTouch();
           this.activeModal = null;
           this.activeModalCloseFn = null;
         };
       };
       document.getElementById('btn-close-about-info').onclick = () => {
         document.getElementById('about-info-modal').classList.add('hidden');
+        this.syncWebModalTouch();
         this.activeModal = null;
         this.activeModalCloseFn = null;
+      };
+      const openUpdateLog = document.getElementById('btn-open-update-log');
+      if (openUpdateLog) openUpdateLog.onclick = () => {
+        if (window.AndroidApp && window.AndroidApp.openUpdateLog) window.AndroidApp.openUpdateLog();
       };
       document.getElementById('btn-check-update').onclick = () => {
         if (window.AndroidApp && window.AndroidApp.checkUpdate) window.AndroidApp.checkUpdate();
